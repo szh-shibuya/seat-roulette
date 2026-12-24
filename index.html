@@ -1,0 +1,1308 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>朝の席ルーレット</title>
+<style>
+  :root{
+    --bg:#eef3f8;
+    --ink:#1f2a44;
+    --sub:#6b7a99;
+    --card:#ffffff;
+    --accent:#ff5d5d;
+    --line:#d9e2ee;
+    --ok:#2fa46a;
+    --seat:#c22a4e;      /* 配置図の席枠 */
+    --fixed:#b45b77;     /* 固定席の色 */
+  }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{height:100%;}
+  body{
+    font-family:"Hiragino Maru Gothic ProN","M PLUS Rounded 1c","Hiragino Sans",system-ui,sans-serif;
+    background:var(--bg);
+    color:var(--ink);
+    display:flex;flex-direction:column;align-items:center;
+    padding:max(16px, env(safe-area-inset-top)) 16px 40px;
+    overflow-x:hidden;
+  }
+  header{
+    width:100%;max-width:420px;margin-bottom:8px;
+    display:grid;grid-template-columns:44px 1fr 44px;align-items:center;
+  }
+  .head-mid{text-align:center;}
+  .eyebrow{font-size:11px;letter-spacing:.25em;color:var(--sub);}
+  h1{font-size:21px;font-weight:800;margin-top:2px;}
+  h1 .dot{color:var(--accent);}
+  .gear{
+    grid-column:3;width:44px;height:44px;border-radius:50%;
+    border:2px solid var(--line);background:#fff;font-size:20px;cursor:pointer;
+  }
+
+  /* 名前選択 */
+  .who{width:min(90vw,360px);margin:8px auto 0;}
+  .who .label{font-size:12px;color:var(--sub);margin-bottom:6px;text-align:center;}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;}
+  .chip{
+    font-family:inherit;font-size:14px;font-weight:700;
+    padding:8px 14px;border-radius:999px;border:2px solid var(--line);
+    background:#fff;color:var(--ink);cursor:pointer;
+  }
+  .chip.selected{border-color:var(--accent);background:var(--accent);color:#fff;}
+  .chip.assigned{border-color:var(--line);background:#f2f5fa;color:var(--sub);}
+  .chip.assigned::after{content:" ✓";color:var(--ok);}
+  .chip.fixedchip{border-color:#e7c3cf;background:#fdf1f5;color:var(--fixed);}
+  .chip.fixedchip::after{content:" 📌";}
+
+  .lookup{
+    width:min(90vw,360px);margin:10px auto 0;text-align:center;
+    background:#fff;border:2px solid var(--ok);border-radius:14px;padding:10px;
+    font-size:15px;display:none;
+  }
+  .lookup.show{display:block;}
+  .lookup strong{font-size:20px;}
+
+  .wheel-wrap{position:relative;width:min(86vw,340px);margin:14px auto 6px;}
+  .pointer{
+    position:absolute;top:-6px;left:50%;transform:translateX(-50%);
+    width:0;height:0;border-left:14px solid transparent;border-right:14px solid transparent;
+    border-top:22px solid var(--accent);z-index:5;
+    filter:drop-shadow(0 2px 2px rgba(31,42,68,.25));
+  }
+  #wheel{width:100%;display:block;transition:transform 1.5s cubic-bezier(.15,.7,.1,1);}
+  .hub{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;}
+  .hub span{
+    background:#fff;border:3px solid var(--ink);border-radius:50%;
+    width:56px;height:56px;display:flex;align-items:center;justify-content:center;
+    font-size:24px;
+  }
+
+  .spin-btn{
+    display:block;width:min(86vw,340px);margin:14px auto 0;
+    background:var(--ink);color:#fff;border:none;border-radius:16px;
+    font-family:inherit;font-size:18px;font-weight:800;padding:16px;
+    box-shadow:0 4px 0 #0e1730;cursor:pointer;
+  }
+  .spin-btn:active{transform:translateY(3px);box-shadow:0 1px 0 #0e1730;}
+  .spin-btn:disabled{opacity:.45;box-shadow:none;transform:none;}
+
+  .result{
+    width:min(86vw,340px);margin:14px auto 0;background:var(--card);
+    border:2px dashed var(--line);border-radius:16px;padding:14px;text-align:center;
+    display:none;
+  }
+  .result.show{
+    display:block;animation:pop .35s cubic-bezier(.2,1.6,.4,1);
+    position:fixed;left:0;right:0;bottom:max(24px, env(safe-area-inset-bottom));margin:0 auto;z-index:41;
+    border:3px solid var(--accent);box-shadow:0 8px 30px rgba(31,42,68,.35);
+  }
+  .backdrop{position:fixed;inset:0;background:rgba(31,42,68,.45);z-index:40;display:none;}
+  .result.show + .backdrop{display:block;}
+  .result .cancel{
+    display:block;width:100%;margin-top:8px;border:none;background:none;color:var(--sub);
+    font-size:13px;text-decoration:underline;padding:8px;
+  }
+  @keyframes pop{from{transform:scale(.85);opacity:0;}to{transform:scale(1);opacity:1;}}
+  .result .label{font-size:11px;letter-spacing:.2em;color:var(--sub);}
+  .result .seat{font-size:30px;font-weight:800;margin:4px 0 10px;}
+  .result .actions{display:flex;gap:8px;}
+  .result button{
+    flex:1;font-family:inherit;font-weight:700;font-size:14px;padding:11px 4px;
+    border-radius:12px;border:2px solid var(--ink);background:#fff;color:var(--ink);cursor:pointer;
+  }
+  .result button.primary{background:var(--accent);border-color:var(--accent);color:#fff;}
+
+  section.panel{
+    width:min(90vw,360px);margin:18px auto 0;background:var(--card);
+    border-radius:16px;padding:14px;border:1px solid var(--line);
+  }
+  .panel h2{font-size:13px;color:var(--sub);letter-spacing:.12em;margin-bottom:10px;
+    display:flex;justify-content:space-between;align-items:center;}
+  .panel h2 button{
+    font-family:inherit;font-size:12px;font-weight:700;border:none;background:none;
+    color:var(--accent);cursor:pointer;padding:4px;
+  }
+
+  /* ===== 配置図(縦並び) ===== */
+  .floor-label{
+    font-size:14px;font-weight:800;color:var(--ink);
+    margin:4px 0 6px;display:flex;align-items:center;gap:6px;
+  }
+  .floor-label::before{content:"";width:10px;height:10px;border-radius:3px;background:var(--seat);}
+  .floor-label + .floor{margin-bottom:14px;}
+  .floor{
+    position:relative;width:100%;aspect-ratio:1/1.05;
+    background:
+      linear-gradient(#f7fafd 1px, transparent 1px) 0 0/100% 12.5%,
+      linear-gradient(90deg,#f7fafd 1px, transparent 1px) 0 0/12.5% 100%,
+      #fcfdff;
+    border:2px solid var(--ink);border-radius:10px;overflow:hidden;
+  }
+  .fx{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    border-radius:6px;font-weight:700;text-align:center;line-height:1.15;}
+  .fx.room{border:1.5px solid #aab6c9;background:#f2f5fa;color:var(--sub);font-size:10px;}
+  .fx.free{border:1.5px solid #5b8def;background:#eaf1ff;color:#3b64c4;font-size:10px;}
+  .fx.fixed{border:1.5px solid #d78ea3;background:#fdf1f5;color:var(--fixed);font-size:10px;}
+  .fx.here{color:var(--accent);font-size:12px;font-weight:800;white-space:nowrap;}
+  .seatbox{
+    position:absolute;border:2.5px solid var(--seat);background:#fff;border-radius:7px;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    line-height:1.1;overflow:hidden;
+  }
+  .seatbox .sl{font-size:13px;font-weight:800;color:var(--seat);}
+  .seatbox .nm{font-size:10px;font-weight:800;color:var(--ink);max-width:96%;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:none;}
+  .seatbox.occupied{background:var(--seat);}
+  .seatbox.occupied .sl{color:#ffd3dd;font-size:10px;font-weight:700;}
+  .seatbox.occupied .nm{display:block;color:#fff;}
+  .seatbox.fixedseat{border-color:var(--fixed);background:#fdf1f5;border-style:dashed;}
+  .seatbox.fixedseat .sl{color:var(--fixed);font-size:10px;font-weight:700;}
+  .seatbox.fixedseat .sl::after{content:" 📌";font-size:8px;}
+  .seatbox.fixedseat .nm{display:block;color:var(--fixed);}
+  .seatbox .nm.grp{display:block;color:#3b64c4;}
+  .seatbox.groupseat{border-color:#5b8def;background:#eaf1ff;}
+  .seatbox.pulse{animation:pulse 1s ease-in-out 3;}
+  @keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(47,164,106,.0);}
+    50%{box-shadow:0 0 0 6px rgba(47,164,106,.45);}}
+  .legend{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:2px;font-size:11px;color:var(--sub);}
+  .legend span{display:flex;align-items:center;gap:4px;}
+  .lg{width:14px;height:11px;border-radius:3px;display:inline-block;}
+  .lg.empty{border:2px solid var(--seat);background:#fff;}
+  .lg.used{background:var(--seat);}
+  .lg.pin{border:2px dashed var(--fixed);background:#fdf1f5;}
+  .lg.other{border:1.5px solid #aab6c9;background:#f2f5fa;}
+
+  ul.history{list-style:none;font-size:14px;}
+  ul.history li{padding:6px 2px;border-bottom:1px dashed var(--line);display:flex;gap:10px;align-items:baseline;}
+  ul.history li:last-child{border-bottom:none;}
+  ul.history .n{color:var(--sub);min-width:3.4em;font-size:12px;}
+  ul.history .arrow{color:var(--sub);}
+  .history-empty{color:var(--sub);font-size:13px;text-align:center;padding:6px 0;}
+
+  /* ===== 設定画面(オーバーレイ) ===== */
+  .settings{
+    position:fixed;inset:0;background:var(--bg);z-index:100;
+    overflow-y:auto;-webkit-overflow-scrolling:touch;
+    padding:max(16px, env(safe-area-inset-top)) 16px 40px;
+    display:none;flex-direction:column;align-items:center;
+  }
+  .settings.open{display:flex;}
+  .settings-head{
+    width:min(90vw,360px);display:grid;grid-template-columns:44px 1fr 44px;
+    align-items:center;margin-bottom:8px;
+  }
+  .settings-head h1{grid-column:2;text-align:center;font-size:19px;}
+  .close-btn{
+    grid-column:3;width:44px;height:44px;border-radius:50%;
+    border:2px solid var(--line);background:#fff;font-size:18px;font-weight:800;
+    color:var(--ink);cursor:pointer;
+  }
+  .fixrow{
+    display:flex;align-items:center;gap:10px;padding:7px 0;
+    border-bottom:1px dashed var(--line);
+  }
+  .fixrow:last-child{border-bottom:none;}
+  .fixrow .seatname{font-weight:800;min-width:3.6em;font-size:14px;}
+  .fixrow select{
+    flex:1;font-family:inherit;font-size:14px;font-weight:700;color:var(--ink);
+    padding:8px;border-radius:10px;border:1.5px solid var(--line);background:#fff;
+  }
+  .fixrow select.pinned{border-color:var(--fixed);background:#fdf1f5;color:var(--fixed);}
+  textarea{
+    width:100%;min-height:110px;font-family:inherit;font-size:15px;line-height:1.7;
+    border:1.5px solid var(--line);border-radius:12px;padding:10px;resize:vertical;color:var(--ink);
+  }
+  textarea:focus{outline:2px solid var(--accent);border-color:transparent;}
+  .hint{font-size:12px;color:var(--sub);margin-top:6px;}
+  .save-btn{
+    margin-top:10px;width:100%;font-family:inherit;font-weight:800;font-size:15px;
+    padding:12px;border-radius:12px;border:none;background:var(--ink);color:#fff;cursor:pointer;
+  }
+  .plan-form label{display:flex;align-items:center;gap:10px;padding:5px 0;font-size:14px;font-weight:700;}
+  .plan-form label span{min-width:4.5em;}
+  .plan-form select,.plan-form input{
+    flex:1;min-width:0;font-family:inherit;font-size:16px;color:var(--ink);
+    padding:8px;border-radius:10px;border:1.5px solid var(--line);background:#fff;
+  }
+  .plan-item{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px dashed var(--line);font-size:13px;}
+  .plan-item div{flex:1;}
+  .plan-item button{font-family:inherit;font-size:12px;font-weight:700;border:none;background:none;color:var(--accent);padding:6px;cursor:pointer;}
+  #planList{margin-top:10px;}
+  .checks{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px;}
+  .checks label{display:flex;align-items:center;gap:4px;font-size:14px;font-weight:700;
+    padding:7px 10px;border-radius:10px;border:1.5px solid var(--line);background:#fff;}
+  .sub-label{font-size:12px;color:var(--sub);font-weight:700;}
+  .today-now{font-size:13px;font-weight:700;margin-bottom:10px;}
+  .sub-btn{margin-top:8px;width:100%;font-family:inherit;font-weight:700;font-size:13px;
+    padding:10px;border-radius:12px;border:2px solid var(--line);background:#fff;color:var(--ink);cursor:pointer;}
+  .cal-nav{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-weight:800;}
+  .cal-nav button{font-family:inherit;font-size:18px;width:44px;height:36px;border-radius:10px;
+    border:2px solid var(--line);background:#fff;color:var(--ink);cursor:pointer;}
+  .cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;}
+  .cal-grid .wd{font-size:11px;color:var(--sub);text-align:center;}
+  .cal-day{font-family:inherit;height:48px;padding:2px 1px;border-radius:8px;border:1.5px solid var(--line);
+    background:#fff;color:var(--ink);font-size:12px;font-weight:700;cursor:pointer;overflow:hidden;
+    display:flex;flex-direction:column;align-items:center;}
+  .cal-day.past{color:#aab6c9;background:#f2f5fa;}
+  .cal-day.today{border-color:var(--accent);}
+  .cal-day.sel{border:2.5px solid var(--ink);}
+  .cal-day i{font-style:normal;font-size:9px;line-height:1.3;border-radius:4px;padding:0 2px;margin-top:1px;white-space:nowrap;}
+  .cal-day i.one{background:#fdf1f5;color:var(--fixed);}
+  .cal-day i.grp{background:#eaf1ff;color:#3b64c4;}
+  #calDetail{margin-top:10px;font-size:13px;line-height:1.8;border-top:1px dashed var(--line);padding-top:8px;}
+  .done-btn{
+    width:min(90vw,360px);margin:20px auto 0;font-family:inherit;font-weight:800;font-size:16px;
+    padding:14px;border-radius:14px;border:none;background:var(--accent);color:#fff;cursor:pointer;
+  }
+
+  .confetti{position:fixed;top:-12px;width:9px;height:14px;z-index:50;pointer-events:none;
+    animation:fall linear forwards;}
+  @keyframes fall{to{transform:translateY(105vh) rotate(720deg);opacity:.9;}}
+  @media (prefers-reduced-motion:reduce){
+    #wheel{transition:none;}
+    .confetti{display:none;}
+    .result.show{animation:none;}
+    .seatbox.pulse{animation:none;}
+  }
+  /* 低い画面(iPhone SEなど)は上の余白を詰める */
+  @media (max-height:700px){
+    body{padding-top:max(8px, env(safe-area-inset-top));}
+    header{margin-bottom:2px;}
+    .who{margin-top:2px;}
+    .chips{gap:6px;}
+    .chip{padding:5px 12px;}
+    .wheel-wrap{margin-top:10px;}
+    .spin-btn{margin-top:8px;padding:13px;}
+  }
+  /* カレンダー:追加ボタンは画面の下に常に表示 */
+  #calendar{padding-bottom:8px;}
+  #calendar .panel{flex-shrink:0;}
+  #calendar .cal-day{height:44px;}
+  #calendar .cal-day i{line-height:1.2;margin-top:0;}
+  #calAddOpen{position:sticky;bottom:0;box-shadow:0 -6px 10px rgba(255,255,255,.95);}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="head-mid" style="grid-column:2;grid-row:1;">
+    <div class="eyebrow">GOOD MORNING</div>
+    <h1>朝の席ルーレット<span class="dot">●</span></h1>
+  </div>
+  <button class="gear" id="openCalendar" style="grid-column:1;grid-row:1;" aria-label="固定席カレンダー">📅</button>
+  <button class="gear" style="grid-row:1;" id="openSettings" aria-label="設定">⚙️</button>
+</header>
+
+<div class="who">
+  <div class="label">名前を選択して、ルーレットを回してください</div>
+  <div class="chips" id="chips"></div>
+</div>
+
+<div class="lookup" id="lookup"></div>
+
+<div class="wheel-wrap">
+  <div class="pointer"></div>
+  <svg id="wheel" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg"></svg>
+  <div class="hub"><span>🪑</span></div>
+</div>
+
+<button class="spin-btn" id="spinBtn">名前を選んでください</button>
+
+<div class="result" id="result">
+  <div class="label" id="resultLabel">本日のあなたの席</div>
+  <div class="seat" id="resultSeat">—</div>
+  <div class="actions">
+    <button id="rejectBtn">回し直す</button>
+    <button class="primary" id="takeBtn">この席で確定</button>
+  </div>
+  <button class="cancel" id="cancelBtn">やめる（名前を選び直す）</button>
+</div>
+<div class="backdrop"></div>
+
+<!-- ===== 配置図(縦並び) ===== -->
+<section class="panel">
+  <h2>オフィス配置図(メゾネット)</h2>
+  <div class="floor-label">8階</div>
+  <div class="floor" id="floor8"></div>
+  <div class="floor-label">7階</div>
+  <div class="floor" id="floor7"></div>
+  <div class="legend">
+    <span><i class="lg empty"></i>空席</span>
+    <span><i class="lg used"></i>使用中</span>
+    <span><i class="lg pin"></i>固定席</span>
+    <span><i class="lg other"></i>応接など</span>
+  </div>
+</section>
+
+<section class="panel">
+  <h2>今日の割り当て <button id="resetDay">朝リセット</button></h2>
+  <ul class="history" id="history"></ul>
+  <div class="history-empty" id="historyEmpty">まだ誰も回していません</div>
+</section>
+
+<!-- ===== 固定席カレンダー ===== -->
+<div class="settings" id="calendar">
+  <div class="settings-head">
+    <h1>📅 固定席カレンダー</h1>
+    <button class="close-btn" id="closeCalendar" aria-label="閉じる">✕</button>
+  </div>
+  <section class="panel" style="margin-top:0;">
+    <div class="cal-nav"><button id="calPrev" aria-label="前の月">‹</button><span id="calTitle"></span><button id="calNext" aria-label="次の月">›</button></div>
+    <div class="cal-grid" id="calGrid"></div>
+    <div id="calDetail"></div>
+    <button class="save-btn" id="calAddOpen">この日の固定席を追加</button>
+    <div id="calForm" style="display:none;margin-top:10px;">
+      <div class="plan-form">
+        <label><span>種類</span><select id="calType"><option value="one">1人1席</option><option value="group">グループ(2席以上)</option></select></label>
+      </div>
+      <div class="plan-form" id="calOne">
+        <label><span>席</span><select id="calSeat"></select></label>
+        <label><span>人</span><select id="calName"></select></label>
+      </div>
+      <div id="calMany">
+        <div class="sub-label">席</div>
+        <div class="checks" id="calSeats"></div>
+        <div class="sub-label">人(席と同じ人数)</div>
+        <div class="checks" id="calNames"></div>
+      </div>
+      <div class="plan-form"><label><span>終了日</span><input type="date" id="calTo"></label></div>
+      <button class="save-btn" id="calAdd">追加</button>
+    </div>
+  </section>
+</div>
+
+<!-- ===== 設定画面 ===== -->
+<div class="settings" id="settings">
+  <div class="settings-head">
+    <h1>⚙️ 設定</h1>
+    <button class="close-btn" id="closeSettings" aria-label="閉じる">✕</button>
+  </div>
+
+  <section class="panel">
+    <h2>グループ固定(2〜3席など)</h2>
+    <div class="today-now" id="groupToday"></div>
+    <div class="sub-label">席</div>
+    <div class="checks" id="groupSeats"></div>
+    <div class="sub-label">人(席と同じ人数)</div>
+    <div class="checks" id="groupNames"></div>
+    <button class="save-btn" id="groupTodayBtn">今日だけこの内容にする</button>
+    <button class="sub-btn" id="groupNoneBtn">今日はグループ固定なし</button>
+    <button class="sub-btn" id="groupResetBtn">今日の変更をやめて予定どおりにする</button>
+    <div class="plan-form" style="margin-top:14px;">
+      <label><span>開始日</span><input type="date" id="groupFrom"></label>
+      <label><span>終了日</span><input type="date" id="groupTo"></label>
+    </div>
+    <button class="save-btn" id="addGroup">この内容を予定に追加</button>
+    <div id="groupList"></div>
+    <div class="hint">グループの人は、この席の中からルーレットで決まります。ほかの人には、この席は出ません。グループは1日1組です。</div>
+  </section>
+
+  <section class="panel">
+    <h2>メンバーの編集</h2>
+    <textarea id="memberInput" placeholder="田中&#10;佐藤&#10;鈴木"></textarea>
+    <div class="hint">1行に1人ずつ(最大20人)</div>
+    <button class="save-btn" id="saveMembers">メンバーを保存して反映</button>
+  </section>
+
+  <section class="panel">
+    <h2>固定席の設定</h2>
+    <div id="fixRows"></div>
+    <div class="hint">メンバーを選ぶとその席は📌固定席になり、ルーレットの対象外になります。「ルーレット対象」に戻せば解除されます。設定はすぐに反映・保存されます。</div>
+  </section>
+
+  <section class="panel">
+    <h2>固定席の予定(期間指定)</h2>
+    <div class="plan-form">
+      <label><span>席</span><select id="planSeat"></select></label>
+      <label><span>人</span><select id="planName"></select></label>
+      <label><span>開始日</span><input type="date" id="planFrom"></label>
+      <label><span>終了日</span><input type="date" id="planTo"></label>
+    </div>
+    <button class="save-btn" id="addPlan">予定を追加</button>
+    <div id="planList"></div>
+    <div class="hint">開始日から終了日まで(両日を含む)固定席になります。期間中は、上の「固定席の設定」より予定を優先します。</div>
+  </section>
+
+  <button class="done-btn" id="doneSettings">設定を閉じる</button>
+</div>
+
+<script>
+(function(){
+  var COLORS = ["#ff8a8a","#ffc46b","#ffe08a","#9fd98f","#7fd0c9","#8ab6ff","#b79bff","#f19ad2",
+                "#ffa36b","#8fd9c0"];
+  var SEATS = ["A","B","C","D","E","F","G","H","I","J"];
+  var DEFAULT_MEMBERS = ["メンバー1","メンバー2","メンバー3"];
+  var SPIN_MS = 1500; // スピン時間(CSSの transition 1.5s と合わせる)
+
+  // ===== 配置図データ(座標は各フロアに対する%) =====
+  var FLOORS = {
+    f8: {
+      el: "floor8",
+      seats: [
+        {id:"J", x:6,  y:8,  w:20, h:17},
+        {id:"I", x:6,  y:27, w:20, h:17},
+        {id:"H", x:38, y:8,  w:20, h:17},
+        {id:"G", x:38, y:27, w:20, h:17},
+        {id:"F", x:70, y:8,  w:20, h:17},
+        {id:"E", x:70, y:27, w:20, h:17}
+      ],
+      fixtures: [
+        {cls:"fixed", label:"固定席",     x:6,  y:52, w:22, h:11},
+        {cls:"fixed", label:"固定席",     x:6,  y:66, w:22, h:11},
+        {cls:"here",  label:"★現在地",   x:52, y:67.5, w:22, h:12},
+        {cls:"room",  label:"入口",       x:76, y:80, w:14, h:12}
+      ]
+    },
+    f7: {
+      el: "floor7",
+      seats: [
+        {id:"D", x:6,  y:26, w:20, h:14},
+        {id:"C", x:6,  y:42, w:20, h:14},
+        {id:"A", x:10, y:66, w:17, h:12},
+        {id:"B", x:29, y:66, w:17, h:12}
+      ],
+      fixtures: [
+        {cls:"room", label:"応接③",       x:26, y:4,  w:26, h:15},
+        {cls:"free", label:"自由席",       x:64, y:6,  w:28, h:9},
+        {cls:"room", label:"応接②",       x:64, y:32.5, w:28, h:11},
+        {cls:"free", label:"自由席",       x:6,  y:58, w:28, h:6.5},
+        {cls:"room", label:"応接①",       x:64, y:52.5, w:28, h:11},
+        {cls:"room", label:"入口",         x:76, y:84, w:14, h:10}
+      ]
+    }
+  };
+
+  var members = [];
+  var assignments = [];   // ルーレットの結果 [{name, seat}] ※毎日リセット
+  var fixedSeats = {};    // 固定席 {"A":"田中"} ※日をまたいでも保持
+  var plans = [];         // 固定席の予定 [{seat, name, from, to}] 日付は YYYY-MM-DD
+  var groups = [];        // グループ固定の予定 [{seats, names, from, to}]
+  var todayGroup = null;  // 今朝の変更 {date, seats, names}(seatsが空なら「なし」)
+  var selectedName = null;
+  var lastResult = null;
+  var rotation = 0;
+  var spinning = false;
+  var currentDate = new Date().toDateString(); // 表示中の割り当ての日付
+
+  // ---- storage (Documents/Safariで保存され、使えない環境では黙って無視) ----
+  function load(){
+    try{
+      var m = localStorage.getItem("seatRoulette.members");
+      var a = localStorage.getItem("seatRoulette.assignments");
+      var f = localStorage.getItem("seatRoulette.fixedSeats");
+      var d = localStorage.getItem("seatRoulette.date");
+      if(m) members = JSON.parse(m);
+      plans = JSON.parse(localStorage.getItem("seatRoulette.plans")) || [];
+      groups = JSON.parse(localStorage.getItem("seatRoulette.groups")) || [];
+      todayGroup = JSON.parse(localStorage.getItem("seatRoulette.todayGroup"));
+      if(f) fixedSeats = JSON.parse(f) || {};
+      if(a && d === currentDate) assignments = JSON.parse(a); // 日付が変わったら自動リセット(固定席は残る)
+    }catch(e){}
+    if(!members || members.length < 1) members = DEFAULT_MEMBERS.slice();
+    assignments = (assignments || []).filter(function(x){ return SEATS.indexOf(x.seat) !== -1; });
+    // 存在しないメンバー・席の固定情報は掃除
+    Object.keys(fixedSeats).forEach(function(s){
+      if(SEATS.indexOf(s) === -1 || members.indexOf(fixedSeats[s]) === -1) delete fixedSeats[s];
+    });
+    prunePlans();
+  }
+  function save(){
+    try{
+      localStorage.setItem("seatRoulette.plans", JSON.stringify(plans));
+      localStorage.setItem("seatRoulette.groups", JSON.stringify(groups));
+      localStorage.setItem("seatRoulette.todayGroup", JSON.stringify(todayGroup));
+      localStorage.setItem("seatRoulette.members", JSON.stringify(members));
+      localStorage.setItem("seatRoulette.assignments", JSON.stringify(assignments));
+      localStorage.setItem("seatRoulette.fixedSeats", JSON.stringify(fixedSeats));
+      localStorage.setItem("seatRoulette.date", currentDate);
+    }catch(e){}
+  }
+
+  // 画面を開いたまま日付が変わった場合のリセット(固定席は残る)
+  function checkDate(){
+    var today = new Date().toDateString();
+    if(spinning || today === currentDate) return false;
+    currentDate = today;
+    prunePlans();
+    resetDay();
+    if(document.getElementById("calendar").classList.contains("open")){ calSelected = dateKey(); renderCalendar(); }
+    return true;
+  }
+  // 確定できなくなった結果(固定席化・メンバー削除など)は取り消す
+  function discardStaleResult(){
+    if(lastResult && (!selectedName || activeSeats().indexOf(lastResult) === -1)){
+      lastResult = null;
+      document.getElementById("result").classList.remove("show");
+    }
+  }
+
+  function dateKey(){
+    var d = new Date();
+    return d.getFullYear() + "-" + ("0" + (d.getMonth()+1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2);
+  }
+  function groupNow(){
+    var today = dateKey();
+    if(todayGroup && todayGroup.date === today) return todayGroup.seats.length ? todayGroup : null;
+    for(var i = 0; i < groups.length; i++){
+      if(groups[i].from <= today && groups[i].to >= today) return groups[i];
+    }
+    return null;
+  }
+  // まだ誰のものでもない席
+  function freeSeats(){
+    var t = takenSeats(), fixed = fixedNow();
+    return SEATS.filter(function(s){ return t.indexOf(s) === -1 && !fixed[s]; });
+  }
+  function allowedFor(name, seat){
+    var g = groupNow();
+    if(!g) return true;
+    return (g.names.indexOf(name) !== -1) === (g.seats.indexOf(seat) !== -1);
+  }
+  // 今日の固定席 = 常設の固定席 + 期間内の予定(予定を優先)
+  function fixedNow(){
+    var today = dateKey(), map = {};
+    Object.keys(fixedSeats).forEach(function(s){ map[s] = fixedSeats[s]; });
+    plans.forEach(function(p){
+      if(p.from > today || p.to < today) return;
+      Object.keys(map).forEach(function(s){ if(map[s] === p.name) delete map[s]; });
+      map[p.seat] = p.name;
+    });
+    var g = groupNow();
+    if(g) Object.keys(map).forEach(function(s){
+      if(g.seats.indexOf(s) !== -1 || g.names.indexOf(map[s]) !== -1) delete map[s];
+    });
+    return map;
+  }
+  // 終了した予定と、いないメンバーの予定を消す
+  function prunePlans(){
+    var today = dateKey();
+    plans = plans.filter(function(p){ return p.to >= today && members.indexOf(p.name) !== -1; });
+    function known(g){ return g.names.every(function(n){ return members.indexOf(n) !== -1; }); }
+    groups = groups.filter(function(g){ return g.to >= today && known(g); });
+    if(todayGroup && (todayGroup.date !== today || !known(todayGroup))) todayGroup = null;
+  }
+
+  function takenSeats(){ return assignments.map(function(a){ return a.seat; }); }
+  // 選んでいる人のルーレットに出る席
+  function activeSeats(){
+    return freeSeats().filter(function(x){ return allowedFor(selectedName, x); });
+  }
+  function assignmentOf(name){
+    for(var i = 0; i < assignments.length; i++){
+      if(assignments[i].name === name) return assignments[i];
+    }
+    return null;
+  }
+  function fixedSeatOf(name){
+    var found = null, fixed = fixedNow();
+    Object.keys(fixed).forEach(function(s){ if(fixed[s] === name) found = s; });
+    return found;
+  }
+  function occupantOf(seat){
+    var fixed = fixedNow();
+    if(fixed[seat]) return {name: fixed[seat], fixed: true};
+    for(var i = 0; i < assignments.length; i++){
+      if(assignments[i].seat === seat) return {name: assignments[i].name, fixed: false};
+    }
+    return null;
+  }
+  function floorLabelOf(seat){
+    return "ABCD".indexOf(seat) !== -1 ? "7階" : "8階";
+  }
+
+  // ===== 配置図 =====
+  function buildFloors(){
+    Object.keys(FLOORS).forEach(function(key){
+      var f = FLOORS[key];
+      var el = document.getElementById(f.el);
+      var html = "";
+      f.fixtures.forEach(function(x){
+        html += '<div class="fx '+x.cls+'" style="left:'+x.x+'%;top:'+x.y+'%;width:'+x.w+'%;height:'+x.h+'%;">'+esc(x.label)+'</div>';
+      });
+      f.seats.forEach(function(s){
+        html += '<div class="seatbox" id="seat-'+s.id+'" style="left:'+s.x+'%;top:'+s.y+'%;width:'+s.w+'%;height:'+s.h+'%;">'+
+                '<span class="sl">'+s.id+'</span><span class="nm"></span></div>';
+      });
+      el.innerHTML = html;
+    });
+  }
+  function renderMap(){
+    SEATS.forEach(function(id){
+      var box = document.getElementById("seat-" + id);
+      if(!box) return;
+      var occ = occupantOf(id);
+      var nm = box.querySelector(".nm");
+      box.classList.remove("occupied","fixedseat","groupseat");
+      nm.classList.remove("grp");
+      var g = groupNow();
+      if(occ && occ.fixed){
+        box.classList.add("fixedseat");
+        nm.textContent = occ.name;
+      }else if(occ){
+        box.classList.add("occupied");
+        nm.textContent = occ.name;
+      }else if(g && g.seats.indexOf(id) !== -1){
+        box.classList.add("groupseat");
+        nm.classList.add("grp");
+        nm.textContent = "グループ";
+      }else{
+        nm.textContent = "";
+      }
+    });
+  }
+  function highlightSeat(seat, scroll){
+    var box = document.getElementById("seat-" + seat);
+    if(!box) return;
+    if(scroll) box.scrollIntoView({behavior:"smooth", block:"center"});
+    box.classList.remove("pulse");
+    void box.offsetWidth;
+    box.classList.add("pulse");
+  }
+
+  // ---- 名前チップ ----
+  // 「決める!」ボタンが画面に収まるようにルーレットの大きさを調整
+  function fitWheel(){
+    var wrap = document.querySelector(".wheel-wrap");
+    wrap.style.width = "";
+    var over = document.getElementById("spinBtn").getBoundingClientRect().bottom + window.pageYOffset + 8 - window.innerHeight;
+    if(over > 0) wrap.style.width = Math.max(180, wrap.offsetWidth - over) + "px";
+  }
+  function renderChips(){
+    var wrap = document.getElementById("chips");
+    wrap.innerHTML = "";
+    members.forEach(function(name){
+      var b = document.createElement("button");
+      b.className = "chip";
+      b.textContent = name;
+      var fseat = fixedSeatOf(name);
+      var asg = assignmentOf(name);
+      if(fseat) b.classList.add("fixedchip");
+      else if(asg) b.classList.add("assigned");
+      if(name === selectedName) b.classList.add("selected");
+      b.addEventListener("click", function(){
+        if(spinning || checkDate()) return;
+        var fs = fixedSeatOf(name);
+        if(fs){
+          showLookup(name, fs, true);
+          highlightSeat(fs, true);
+          return;
+        }
+        var asg2 = assignmentOf(name);
+        if(asg2){
+          showLookup(name, asg2.seat, false);
+          highlightSeat(asg2.seat, true);
+          return;
+        }
+        selectedName = (selectedName === name) ? null : name;
+        hideLookup();
+        document.getElementById("result").classList.remove("show");
+        lastResult = null;
+        renderChips();
+        drawWheel();
+        updateSpinBtn();
+      });
+      wrap.appendChild(b);
+    });
+    fitWheel();
+  }
+  function showLookup(name, seat, isFixed){
+    var el = document.getElementById("lookup");
+    var tag = isFixed ? "(固定席)" : "";
+    el.innerHTML = esc(name) + " さんの席は <strong>" + esc(seat) + "</strong>(" + floorLabelOf(seat) + ")" + tag + "です";
+    el.classList.add("show");
+    fitWheel();
+  }
+  function hideLookup(){
+    document.getElementById("lookup").classList.remove("show");
+    fitWheel();
+  }
+
+  function updateSpinBtn(){
+    var b = document.getElementById("spinBtn");
+    if(freeSeats().length === 0){
+      b.disabled = true;
+      b.textContent = "全席うまりました 🎉";
+    }else if(!selectedName){
+      b.disabled = true;
+      b.textContent = "名前を選んでください";
+    }else if(activeSeats().length === 0){
+      b.disabled = true;
+      b.textContent = "回せる席がありません";
+    }else{
+      b.disabled = false;
+      b.textContent = selectedName + " さんの席を決める!";
+    }
+  }
+
+  // ---- wheel drawing ----
+  function polar(cx, cy, r, deg){
+    var rad = (deg - 90) * Math.PI / 180;
+    return [cx + r * Math.cos(rad), cy + r * Math.sin(rad)];
+  }
+  function drawWheel(){
+    var list = activeSeats();
+    var svg = document.getElementById("wheel");
+    var n = list.length;
+    var html = "";
+    if(n === 0){
+      html = '<circle cx="150" cy="150" r="140" fill="#d9e2ee"/>' +
+             '<text x="150" y="155" text-anchor="middle" font-size="15" fill="#6b7a99">' +
+             (freeSeats().length === 0 ? "全席うまりました 🎉" : selectedName ? "回せる席がありません" : "名前を選んでください") + '</text>';
+      svg.innerHTML = html;
+      return;
+    }
+    if(n === 1){
+      html = '<circle cx="150" cy="150" r="140" fill="'+COLORS[0]+'" stroke="#fff" stroke-width="3"/>' +
+             '<text x="150" y="160" text-anchor="middle" font-size="30" font-weight="bold" fill="#1f2a44">'+esc(list[0])+'</text>';
+      svg.innerHTML = html;
+      return;
+    }
+    var seg = 360 / n;
+    for(var i = 0; i < n; i++){
+      var a0 = i * seg, a1 = (i + 1) * seg;
+      var p0 = polar(150,150,140,a0), p1 = polar(150,150,140,a1);
+      var large = seg > 180 ? 1 : 0;
+      html += '<path d="M150,150 L'+p0[0].toFixed(2)+','+p0[1].toFixed(2)+
+              ' A140,140 0 '+large+' 1 '+p1[0].toFixed(2)+','+p1[1].toFixed(2)+
+              ' Z" fill="'+COLORS[i % COLORS.length]+'" stroke="#ffffff" stroke-width="3"/>';
+      var mid = a0 + seg/2;
+      var tp = polar(150,150,100,mid);
+      html += '<text x="'+tp[0].toFixed(1)+'" y="'+tp[1].toFixed(1)+'" text-anchor="middle" dominant-baseline="middle"'+
+              ' font-size="22" font-weight="bold" fill="#1f2a44"'+
+              ' transform="rotate('+mid+' '+tp[0].toFixed(1)+' '+tp[1].toFixed(1)+')">'+esc(list[i])+'</text>';
+    }
+    svg.innerHTML = html;
+  }
+  function esc(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+
+  // ---- spin ----
+  function spin(){
+    if(checkDate()) return;
+    var list = activeSeats();
+    if(spinning || list.length === 0 || !selectedName) return;
+    spinning = true;
+    hideLookup();
+    document.getElementById("spinBtn").disabled = true;
+    document.getElementById("result").classList.remove("show");
+
+    var n = list.length;
+    var winner = Math.floor(Math.random() * n);
+    lastResult = list[winner];
+
+    var seg = 360 / n;
+    var center = winner * seg + seg / 2;
+    var jitter = (Math.random() - 0.5) * seg * 0.7;
+    var current = ((rotation % 360) + 360) % 360;
+    var target = (360 - center + jitter + 360) % 360;
+    var delta = (target - current + 360) % 360;
+    rotation += 360 * 3 + delta; // 1.5秒なので回転数は3回転+α
+
+    document.getElementById("wheel").style.transform = "rotate(" + rotation + "deg)";
+
+    setTimeout(function(){
+      spinning = false;
+      document.getElementById("resultLabel").textContent = selectedName + " さんの本日の席";
+      document.getElementById("resultSeat").textContent = lastResult + "(" + floorLabelOf(lastResult) + ")";
+      document.getElementById("result").classList.add("show");
+      updateSpinBtn();
+      confetti();
+    }, SPIN_MS + 100);
+  }
+
+  // ---- result actions ----
+  function takeSeat(){
+    if(checkDate()) return;
+    discardStaleResult();
+    if(!lastResult || !selectedName) return;
+    var seat = lastResult;
+    assignments.push({ name: selectedName, seat: seat });
+    save();
+    lastResult = null;
+    selectedName = null;
+    document.getElementById("result").classList.remove("show");
+    renderChips();
+    renderHistory();
+    renderMap();
+    drawWheel();
+    updateSpinBtn();
+    highlightSeat(seat); // スクロールなしで光らせるだけ
+  }
+  function resetDay(){
+    if(spinning) return;
+    assignments = [];
+    lastResult = null;
+    selectedName = null;
+    save();
+    hideLookup();
+    renderChips();
+    renderHistory();
+    renderMap();
+    drawWheel();
+    updateSpinBtn();
+    document.getElementById("result").classList.remove("show");
+  }
+
+  function renderHistory(){
+    var ul = document.getElementById("history");
+    var empty = document.getElementById("historyEmpty");
+    ul.innerHTML = "";
+    if(assignments.length === 0){ empty.style.display = "block"; return; }
+    empty.style.display = "none";
+    assignments.forEach(function(a, i){
+      var li = document.createElement("li");
+      li.innerHTML = '<span class="n">' + (i+1) + '人目</span><strong>' + esc(a.name) +
+                     '</strong><span class="arrow">→</span><strong>' + esc(a.seat) + '</strong>' +
+                     '<span class="n">(' + floorLabelOf(a.seat) + ')</span>';
+      ul.appendChild(li);
+    });
+  }
+
+  // ===== 設定画面 =====
+  function openSettings(){
+    if(spinning) return;
+    checkDate();
+    document.getElementById("memberInput").value = members.join("\n");
+    renderFixRows();
+    renderPlans();
+    renderGroups();
+    document.getElementById("settings").classList.add("open");
+  }
+  function closeSettings(){
+    document.getElementById("settings").classList.remove("open");
+    discardStaleResult();
+    renderChips(); renderHistory(); renderMap(); drawWheel(); updateSpinBtn();
+  }
+  function renderFixRows(){
+    var wrap = document.getElementById("fixRows");
+    wrap.innerHTML = "";
+    SEATS.forEach(function(seat){
+      var row = document.createElement("div");
+      row.className = "fixrow";
+      var label = document.createElement("span");
+      label.className = "seatname";
+      label.textContent = seat + "(" + floorLabelOf(seat) + ")";
+      var sel = document.createElement("select");
+      var opt0 = document.createElement("option");
+      opt0.value = "";
+      opt0.textContent = "ルーレット対象";
+      sel.appendChild(opt0);
+      members.forEach(function(name){
+        var o = document.createElement("option");
+        o.value = name;
+        o.textContent = "📌 " + name + " に固定";
+        sel.appendChild(o);
+      });
+      sel.value = fixedSeats[seat] || "";
+      if(sel.value) sel.classList.add("pinned");
+      sel.addEventListener("change", function(){
+        var name = sel.value;
+        if(name){
+          // 同じ人が他の席に固定されていたら解除
+          Object.keys(fixedSeats).forEach(function(s){
+            if(fixedSeats[s] === name) delete fixedSeats[s];
+          });
+          fixedSeats[seat] = name;
+          // その席・その人の当日のルーレット結果は取り消す
+          assignments = assignments.filter(function(a){ return a.seat !== seat && a.name !== name; });
+          if(selectedName === name) selectedName = null;
+        }else{
+          delete fixedSeats[seat];
+        }
+        save();
+        renderFixRows(); // 表示を更新(重複解除の反映)
+      });
+      row.appendChild(label);
+      row.appendChild(sel);
+      wrap.appendChild(row);
+    });
+  }
+
+  // ---- 固定席の予定 ----
+  function fillSelect(id, values, labelOf){
+    var sel = document.getElementById(id), keep = sel.value;
+    sel.innerHTML = "";
+    values.forEach(function(v){
+      var o = document.createElement("option");
+      o.value = v;
+      o.textContent = labelOf(v);
+      sel.appendChild(o);
+    });
+    if(values.indexOf(keep) !== -1) sel.value = keep;
+  }
+  function shortDate(key){
+    var a = key.split("-");
+    return a[0] + "/" + Number(a[1]) + "/" + Number(a[2]);
+  }
+  function renderPlans(){
+    fillSelect("planSeat", SEATS, function(s){ return s + "(" + floorLabelOf(s) + ")"; });
+    fillSelect("planName", members, function(n){ return n; });
+    var wrap = document.getElementById("planList");
+    wrap.innerHTML = "";
+    plans.forEach(function(p, i){
+      var row = document.createElement("div");
+      row.className = "plan-item";
+      var text = document.createElement("div");
+      text.textContent = shortDate(p.from) + "〜" + shortDate(p.to) + "  " + p.seat + " : " + p.name;
+      var del = document.createElement("button");
+      del.textContent = "削除";
+      del.addEventListener("click", function(){
+        plans.splice(i, 1);
+        save();
+        renderPlans();
+      });
+      row.appendChild(text);
+      row.appendChild(del);
+      wrap.appendChild(row);
+    });
+  }
+  function addPlan(){
+    tryAddPlan({
+      seat: document.getElementById("planSeat").value,
+      name: document.getElementById("planName").value,
+      from: document.getElementById("planFrom").value,
+      to: document.getElementById("planTo").value
+    });
+  }
+  function tryAddPlan(p){
+    checkDate();
+    var today = dateKey();
+    if(!p.from || !p.to){ alert("開始日と終了日を入力してください"); return; }
+    if(p.from > p.to){ alert("終了日は開始日以降にしてください"); return; }
+    if(p.to < today){ alert("終了日が過ぎています"); return; }
+    var clash = plans.some(function(q){
+      return (q.seat === p.seat || q.name === p.name) && p.from <= q.to && q.from <= p.to;
+    });
+    if(clash){ alert("同じ席か同じ人の予定が、期間内にすでにあります"); return; }
+    var g = groupNow();
+    if(groups.some(function(q){ return p.from <= q.to && q.from <= p.to && overlaps(q, p); }) ||
+       (g && p.from <= today && overlaps(g, p))){
+      alert("同じ席か同じ人が、グループ固定に入っています"); return;
+    }
+    plans.push(p);
+    plans.sort(function(a, b){ return a.from < b.from ? -1 : a.from > b.from ? 1 : 0; });
+    // 今日から有効な場合は、その席・その人の当日の結果を取り消す
+    if(p.from <= today){
+      assignments = assignments.filter(function(a){ return a.seat !== p.seat && a.name !== p.name; });
+      if(selectedName === p.name) selectedName = null;
+    }
+    save();
+    renderPlans();
+    return true;
+  }
+
+  // ---- グループ固定 ----
+  function overlaps(g, p){ return g.seats.indexOf(p.seat) !== -1 || g.names.indexOf(p.name) !== -1; }
+  function fillChecks(id, values, checked){
+    var wrap = document.getElementById(id);
+    wrap.innerHTML = "";
+    values.forEach(function(v){
+      var label = document.createElement("label");
+      var c = document.createElement("input");
+      c.type = "checkbox"; c.value = v; c.checked = checked.indexOf(v) !== -1;
+      label.appendChild(c);
+      label.appendChild(document.createTextNode(v));
+      wrap.appendChild(label);
+    });
+  }
+  function checkedOf(id){
+    return Array.prototype.map.call(document.querySelectorAll("#" + id + " input:checked"), function(c){ return c.value; });
+  }
+  function groupText(g){ return g.seats.join("・") + " / " + g.names.join("・"); }
+  function renderGroups(){
+    var g = groupNow();
+    var changed = todayGroup && todayGroup.date === dateKey();
+    document.getElementById("groupToday").textContent =
+      "今日:" + (g ? groupText(g) : "なし") + (changed ? "(今朝の変更)" : "");
+    fillChecks("groupSeats", SEATS, g ? g.seats : []);
+    fillChecks("groupNames", members, g ? g.names : []);
+    var wrap = document.getElementById("groupList");
+    wrap.innerHTML = "";
+    groups.forEach(function(q, i){
+      var row = document.createElement("div");
+      row.className = "plan-item";
+      var text = document.createElement("div");
+      text.textContent = shortDate(q.from) + "〜" + shortDate(q.to) + "  " + groupText(q);
+      var del = document.createElement("button");
+      del.textContent = "削除";
+      del.addEventListener("click", function(){
+        groups.splice(i, 1);
+        applyGroup();
+      });
+      row.appendChild(text);
+      row.appendChild(del);
+      wrap.appendChild(row);
+    });
+  }
+  function readGroup(seatsId, namesId){
+    var g = { seats: checkedOf(seatsId), names: checkedOf(namesId) };
+    if(g.seats.length < 2){ alert("席を2つ以上選んでください"); return null; }
+    if(g.seats.length !== g.names.length){ alert("席と人を同じ数にしてください"); return null; }
+    return g;
+  }
+  function clashesPlan(g, from, to){
+    return plans.some(function(p){ return p.from <= to && from <= p.to && overlaps(g, p); });
+  }
+  // 今日のルールに合わなくなった結果を取り消して保存
+  function applyGroup(){
+    assignments = assignments.filter(function(a){ return allowedFor(a.name, a.seat); });
+    save();
+    renderGroups();
+  }
+  function setTodayGroup(){
+    checkDate();
+    var g = readGroup("groupSeats", "groupNames");
+    if(!g) return;
+    var today = dateKey();
+    if(clashesPlan(g, today, today)){ alert("同じ席か同じ人の「固定席の予定」が今日あります"); return; }
+    todayGroup = { date: today, seats: g.seats, names: g.names };
+    applyGroup();
+  }
+  function addGroup(){
+    var g = readGroup("groupSeats", "groupNames");
+    if(!g) return;
+    g.from = document.getElementById("groupFrom").value;
+    g.to = document.getElementById("groupTo").value;
+    tryAddGroup(g);
+  }
+  function tryAddGroup(g){
+    checkDate();
+    if(!g.from || !g.to){ alert("開始日と終了日を入力してください"); return; }
+    if(g.from > g.to){ alert("終了日は開始日以降にしてください"); return; }
+    if(g.to < dateKey()){ alert("終了日が過ぎています"); return; }
+    if(groups.some(function(q){ return g.from <= q.to && q.from <= g.to; })){ alert("期間が重なるグループ固定がすでにあります"); return; }
+    if(clashesPlan(g, g.from, g.to)){ alert("同じ席か同じ人の「固定席の予定」が期間内にあります"); return; }
+    groups.push(g);
+    groups.sort(function(a, b){ return a.from < b.from ? -1 : a.from > b.from ? 1 : 0; });
+    applyGroup();
+    alert(todayGroup && g.from <= dateKey() ? "予定に追加しました。今日は、今朝の変更が優先されます" : "予定に追加しました");
+    return true;
+  }
+
+  // ---- 固定席カレンダー ----
+  var calMonth = null, calSelected = null;
+  function keyOf(y, m, d){ return y + "-" + ("0" + (m+1)).slice(-2) + "-" + ("0" + d).slice(-2); }
+  // 指定日の固定内容(今日は今朝の変更も反映)
+  function scheduleOn(key){
+    var g = null;
+    if(todayGroup && todayGroup.date === key) g = todayGroup.seats.length ? todayGroup : null;
+    else g = groups.filter(function(x){ return x.from <= key && x.to >= key; })[0] || null;
+    var ones = plans.filter(function(p){ return p.from <= key && p.to >= key && !(g && overlaps(g, p)); });
+    var always = SEATS.filter(function(seat){
+      var n = fixedSeats[seat];
+      if(!n || (g && (g.seats.indexOf(seat) !== -1 || g.names.indexOf(n) !== -1))) return false;
+      return !ones.some(function(p){ return p.seat === seat || p.name === n; });
+    });
+    return {group: g, ones: ones, always: always};
+  }
+  function renderCalendar(){
+    var y = calMonth.getFullYear(), m = calMonth.getMonth(), today = dateKey();
+    document.getElementById("calTitle").textContent = y + "年" + (m+1) + "月";
+    var grid = document.getElementById("calGrid");
+    grid.innerHTML = "日月火水木金土".split("").map(function(w){ return '<div class="wd">' + w + '</div>'; }).join("");
+    for(var i = 0; i < new Date(y, m, 1).getDay(); i++) grid.appendChild(document.createElement("span"));
+    var last = new Date(y, m+1, 0).getDate();
+    for(var d = 1; d <= last; d++){
+      (function(d){
+        var key = keyOf(y, m, d);
+        var b = document.createElement("button");
+        b.className = "cal-day" + (key < today ? " past" : "") + (key === today ? " today" : "") + (key === calSelected ? " sel" : "");
+        b.innerHTML = String(d);
+        if(key >= today){
+          var x = scheduleOn(key);
+          if(x.ones.length) b.innerHTML += '<i class="one">' + esc(x.ones.map(function(p){ return p.seat; }).join("")) + '</i>';
+          if(x.group) b.innerHTML += '<i class="grp">' + esc(x.group.seats.join("")) + '</i>';
+        }
+        b.addEventListener("click", function(){ calSelected = key; renderCalendar(); });
+        grid.appendChild(b);
+      })(d);
+    }
+    document.getElementById("calForm").style.display = "none";
+    document.getElementById("calAddOpen").style.display = calSelected < today ? "none" : "block";
+    var detail = document.getElementById("calDetail");
+    var lines = [shortDate(calSelected)];
+    if(calSelected < today){
+      lines.push("過去の予定は残りません");
+    }else{
+      var x = scheduleOn(calSelected);
+      x.ones.forEach(function(p){ lines.push({text: "予定:" + p.seat + " " + p.name, list: plans, item: p}); });
+      if(x.group){
+        var t = "グループ:" + groupText(x.group);
+        lines.push(groups.indexOf(x.group) !== -1 ? {text: t, list: groups, item: x.group} : t + "(今朝の変更)");
+      }
+      x.always.forEach(function(seat){ lines.push("常設:" + seat + " " + fixedSeats[seat]); });
+      if(lines.length === 1) lines.push("固定席はありません");
+    }
+    detail.innerHTML = "";
+    lines.forEach(function(line, i){
+      var row = document.createElement(i === 0 ? "strong" : "div");
+      if(typeof line === "string"){
+        row.textContent = line;
+      }else{
+        var period = shortDate(line.item.from) + "〜" + shortDate(line.item.to);
+        row.className = "plan-item";
+        var text = document.createElement("div");
+        text.textContent = line.text + "(" + period + ")";
+        var del = document.createElement("button");
+        del.textContent = "削除";
+        del.addEventListener("click", function(){ removeFromCalendar(line, period); });
+        row.appendChild(text);
+        row.appendChild(del);
+      }
+      detail.appendChild(row);
+    });
+  }
+  function showCalType(){
+    var group = document.getElementById("calType").value === "group";
+    document.getElementById("calOne").style.display = group ? "none" : "block";
+    document.getElementById("calMany").style.display = group ? "block" : "none";
+  }
+  function openCalForm(){
+    checkDate();
+    if(calSelected < dateKey()) return;
+    fillSelect("calSeat", SEATS, function(x){ return x + "(" + floorLabelOf(x) + ")"; });
+    fillSelect("calName", members, function(n){ return n; });
+    fillChecks("calSeats", SEATS, []);
+    fillChecks("calNames", members, []);
+    document.getElementById("calTo").value = calSelected;
+    showCalType();
+    document.getElementById("calForm").style.display = "block";
+    document.getElementById("calAddOpen").style.display = "none";
+  }
+  function addFromCalendar(){
+    var from = calSelected, to = document.getElementById("calTo").value, ok;
+    if(document.getElementById("calType").value === "group"){
+      var g = readGroup("calSeats", "calNames");
+      if(!g) return;
+      g.from = from; g.to = to;
+      ok = tryAddGroup(g);
+    }else{
+      ok = tryAddPlan({seat: document.getElementById("calSeat").value,
+                       name: document.getElementById("calName").value, from: from, to: to});
+    }
+    if(ok) renderCalendar();
+  }
+  function removeFromCalendar(line, period){
+    if(!confirm(line.text + "\n" + period + " の予定を、期間ごと削除しますか?")) return;
+    checkDate();
+    var i = line.list.indexOf(line.item);
+    if(i !== -1) line.list.splice(i, 1);
+    if(line.list === groups) applyGroup(); else save();
+    renderCalendar();
+  }
+  function closeCalendar(){
+    document.getElementById("calendar").classList.remove("open");
+    discardStaleResult();
+    renderChips(); renderHistory(); renderMap(); drawWheel(); updateSpinBtn();
+  }
+  function openCalendar(){
+    if(spinning) return;
+    checkDate();
+    var now = new Date();
+    calMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+    calSelected = dateKey();
+    renderCalendar();
+    document.getElementById("calendar").classList.add("open");
+  }
+  function moveMonth(n){
+    calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() + n, 1);
+    var today = dateKey(), first = keyOf(calMonth.getFullYear(), calMonth.getMonth(), 1);
+    calSelected = first.slice(0,7) === today.slice(0,7) ? today : first;
+    renderCalendar();
+  }
+
+  // ---- メンバー編集 ----
+  function saveMemberList(){
+    var lines = document.getElementById("memberInput").value
+      .split("\n").map(function(s){ return s.trim(); }).filter(Boolean);
+    var uniq = [];
+    lines.forEach(function(s){ if(uniq.indexOf(s) === -1) uniq.push(s); });
+    if(uniq.length < 1){ alert("メンバーを1人以上入力してください"); return; }
+    if(uniq.length > 20){ alert("メンバーは20人までにしてください"); return; }
+    members = uniq;
+    assignments = assignments.filter(function(a){ return members.indexOf(a.name) !== -1; });
+    Object.keys(fixedSeats).forEach(function(s){
+      if(members.indexOf(fixedSeats[s]) === -1) delete fixedSeats[s];
+    });
+    if(selectedName && members.indexOf(selectedName) === -1) selectedName = null;
+    prunePlans();
+    save();
+    renderFixRows();
+    renderPlans();
+    renderGroups();
+    alert("メンバーを保存しました");
+  }
+
+  // ---- confetti ----
+  function confetti(){
+    if(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    for(var i = 0; i < 36; i++){
+      var c = document.createElement("div");
+      c.className = "confetti";
+      c.style.left = Math.random() * 100 + "vw";
+      c.style.background = COLORS[Math.floor(Math.random() * COLORS.length)];
+      c.style.animationDuration = (1.6 + Math.random() * 1.4) + "s";
+      c.style.animationDelay = (Math.random() * 0.3) + "s";
+      c.style.borderRadius = Math.random() > 0.5 ? "50%" : "2px";
+      document.body.appendChild(c);
+      (function(el){ setTimeout(function(){ el.remove(); }, 3600); })(c);
+    }
+  }
+
+  // ---- init ----
+  load();
+  buildFloors();
+  renderChips();
+  renderHistory();
+  renderMap();
+  drawWheel();
+  updateSpinBtn();
+  document.getElementById("spinBtn").addEventListener("click", spin);
+  document.getElementById("takeBtn").addEventListener("click", takeSeat);
+  document.getElementById("rejectBtn").addEventListener("click", function(){
+    document.getElementById("result").classList.remove("show");
+    spin();
+  });
+  document.getElementById("cancelBtn").addEventListener("click", function(){
+    lastResult = null;
+    selectedName = null;
+    document.getElementById("result").classList.remove("show");
+    renderChips();
+    drawWheel();
+    updateSpinBtn();
+  });
+  document.getElementById("resetDay").addEventListener("click", resetDay);
+  document.getElementById("openCalendar").addEventListener("click", openCalendar);
+  document.getElementById("closeCalendar").addEventListener("click", closeCalendar);
+  document.getElementById("calAddOpen").addEventListener("click", openCalForm);
+  document.getElementById("calType").addEventListener("change", showCalType);
+  document.getElementById("calAdd").addEventListener("click", addFromCalendar);
+  document.getElementById("calPrev").addEventListener("click", function(){ moveMonth(-1); });
+  document.getElementById("calNext").addEventListener("click", function(){ moveMonth(1); });
+  document.getElementById("openSettings").addEventListener("click", openSettings);
+  document.getElementById("closeSettings").addEventListener("click", closeSettings);
+  document.getElementById("doneSettings").addEventListener("click", closeSettings);
+  document.getElementById("groupTodayBtn").addEventListener("click", setTodayGroup);
+  document.getElementById("groupNoneBtn").addEventListener("click", function(){
+    checkDate();
+    todayGroup = { date: dateKey(), seats: [], names: [] };
+    applyGroup();
+  });
+  document.getElementById("groupResetBtn").addEventListener("click", function(){
+    checkDate();
+    todayGroup = null;
+    applyGroup();
+  });
+  document.getElementById("addGroup").addEventListener("click", addGroup);
+  document.getElementById("addPlan").addEventListener("click", addPlan);
+  document.getElementById("saveMembers").addEventListener("click", saveMemberList);
+  document.addEventListener("visibilitychange", function(){ if(!document.hidden) checkDate(); });
+  window.addEventListener("pageshow", checkDate);
+  window.addEventListener("resize", fitWheel);
+  window.addEventListener("focus", checkDate);
+  setInterval(checkDate, 60000);
+})();
+</script>
+</body>
+</html>
