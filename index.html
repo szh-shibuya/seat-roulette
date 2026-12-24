@@ -282,6 +282,13 @@
   #calendar .cal-day{height:44px;}
   #calendar .cal-day i{line-height:1.2;margin-top:0;}
   #calAddOpen{position:sticky;bottom:0;box-shadow:0 -6px 10px rgba(255,255,255,.95);}
+  /* 設定画面:見出しを押すと開閉 */
+  #settings .panel{flex-shrink:0;margin-top:10px;}
+  #settings .panel h2{cursor:pointer;margin-bottom:0;padding:8px 0;font-size:15px;color:var(--ink);letter-spacing:0;}
+  #settings .panel h2::after{content:"▼";font-size:11px;color:var(--sub);}
+  #settings .panel.open h2{margin-bottom:10px;}
+  #settings .panel.open h2::after{content:"▲";}
+  #settings .panel:not(.open) > :not(h2){display:none !important;}
 </style>
 </head>
 <body>
@@ -867,6 +874,7 @@
     renderFixRows();
     renderPlans();
     renderGroups();
+    Array.prototype.forEach.call(document.querySelectorAll("#settings .panel"), function(x){ x.classList.remove("open"); });
     document.getElementById("settings").classList.add("open");
   }
   function closeSettings(){
@@ -1280,6 +1288,10 @@
   document.getElementById("calAdd").addEventListener("click", addFromCalendar);
   document.getElementById("calPrev").addEventListener("click", function(){ moveMonth(-1); });
   document.getElementById("calNext").addEventListener("click", function(){ moveMonth(1); });
+  Array.prototype.forEach.call(document.querySelectorAll("#settings .panel h2"), function(h){
+    h.setAttribute("role", "button");
+    h.addEventListener("click", function(){ h.parentNode.classList.toggle("open"); });
+  });
   document.getElementById("openSettings").addEventListener("click", openSettings);
   document.getElementById("closeSettings").addEventListener("click", closeSettings);
   document.getElementById("doneSettings").addEventListener("click", closeSettings);
